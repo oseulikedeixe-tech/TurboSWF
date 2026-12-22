@@ -16,7 +16,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Preparar Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -32,15 +32,25 @@ jobs:
           mkdir -p source
           unzip -q TurboSWF.zip -d source
 
-          PROJECT_FILE="$(find source -type f \\( -name settings.gradle.kts -o -name settings.gradle \\) -print -quit)"
+          PROJECT_FILE=$(find source -type f -name settings.gradle.kts -print -quit)
+          if [ -z "$PROJECT_FILE" ]; then
+            PROJECT_FILE=$(find source -type f -name settings.gradle -print -quit)
+          fi
+
           if [ -z "$PROJECT_FILE" ]; then
             echo "ERRO: não encontrei settings.gradle.kts nem settings.gradle dentro do ZIP."
-            echo "Conteúdo extraído:"
-            find source -maxdepth 4 -type f | head -200
+            echo "Arquivos encontrados:"
+            find source -maxdepth 5 -type f | head -200
             exit 1
           fi
 
-          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERRO: encontrei as configurações Gradle, mas não encontrei o módulo app."
+            find "$PROJECT_DIR" -maxdepth 4 -type f | head -200
+            exit 1
+          fi
+
           echo "Projeto Android encontrado em: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
