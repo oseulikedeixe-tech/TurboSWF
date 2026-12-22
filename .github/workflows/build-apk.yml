@@ -1,4 +1,3 @@
-
 name: Gerar APK TurboSWF
 
 on:
@@ -27,24 +26,41 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extrair projeto
+      - name: Extrair projeto e localizar pasta Android
+        shell: bash
         run: |
-          mkdir source
-          unzip TurboSWF.zip -d source
+          mkdir -p source
+          unzip -q TurboSWF.zip -d source
+
+          PROJECT_FILE="$(find source -type f \\( -name settings.gradle.kts -o -name settings.gradle \\) -print -quit)"
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERRO: não encontrei settings.gradle.kts nem settings.gradle dentro do ZIP."
+            echo "Conteúdo extraído:"
+            find source -maxdepth 4 -type f | head -200
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+          echo "Projeto Android encontrado em: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Preparar Ruffle
-        working-directory: source
+        shell: bash
         run: |
+          cd "$PROJECT_DIR"
           npm pack @ruffle-rs/ruffle
           mkdir -p app/src/main/assets/ruffle
           tar -xzf ruffle-rs-ruffle-*.tgz -C app/src/main/assets/ruffle --strip-components=1
 
       - name: Compilar APK
-        working-directory: source
-        run: gradle :app:assembleDebug
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          gradle :app:assembleDebug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: TurboSWF-apk
-          path: source/app/build/outputs/apk/debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
